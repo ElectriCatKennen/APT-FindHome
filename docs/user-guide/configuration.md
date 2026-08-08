@@ -27,6 +27,8 @@ baidu_map:
 browser:
   chrome_binary_env: "CHROME_BINARY_LOCATION"  # Chrome 路径的环境变量名
   headless: false                  # 无头模式
+  simulate_human_behavior: true    # 模拟人类行为（逐步滚动、随机延迟等）
+  captcha_timeout: 600             # 验证码等待超时（秒，默认 10 分钟）
   timeout: 10                      # 页面加载超时（秒）
 
 search:

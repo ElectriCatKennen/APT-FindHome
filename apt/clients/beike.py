@@ -1,12 +1,5 @@
 # Copyright (c) 2026 ElectriCat
-#
-# Use of this software is governed by the Business Source License included
-# in the LICENSE file.
-#
-# Change Date: 2030-08-06
-#
-# On the date above, in accordance with the Business Source License, use
-# of this software will be governed by Apache License, Version 2.0.
+# SPDX-License-Identifier: MIT
 
 import os
 import json
@@ -18,11 +11,15 @@ from selenium.webdriver.common.by import By
 from selenium.webdriver.support.ui import WebDriverWait
 from selenium.webdriver.support import expected_conditions as EC
 from .browser import ChromeDriver
+from ..checkpoint import CheckpointManager
+from ..database import DatabaseManager
+
 
 class BeiKeLouPan(ChromeDriver):
     """贝壳找房新房楼盘爬虫
     
-    用于抓取杭州贝壳找房的新房楼盘信息，支持按区域、价格、面积等条件筛选
+    用于抓取杭州贝壳找房的新房楼盘信息，支持按区域、价格、面积等条件筛选。
+    集成断点续存和 SQLite 数据库存储。
     """
     
     # 杭州行政区列表
@@ -94,6 +91,42 @@ class BeiKeLouPan(ChromeDriver):
         os.makedirs(self.data_dir, exist_ok=True)
         self.db_path = os.path.join(self.data_dir, f'{database_name}.json')
         
+        # 断点管理器
+        self.checkpoint_manager = CheckpointManager(root_dir)
+        
+        # SQLite 数据库管理器
+        sqlite_path = os.path.join(self.data_dir, f'{database_name}.db')
+        self.db_manager = DatabaseManager(sqlite_path)
+        self._init_db_schema()
+        
+    def _init_db_schema(self) -> None:
+        """初始化 SQLite 数据库表结构。"""
+        self.db_manager.create_table("loupan", {
+            "id": "INTEGER PRIMARY KEY AUTOINCREMENT",
+            "name": "TEXT",
+            "street": "TEXT",
+            "area_min": "REAL",
+            "area_max": "REAL",
+            "avg_price": "INTEGER",
+            "total_price_min": "REAL",
+            "total_price_max": "REAL",
+            "sale_status": "TEXT",
+            "house_type": "TEXT",
+            "developer": "TEXT",
+            "property_company": "TEXT",
+            "property_fee": "TEXT",
+            "green_rate": "TEXT",
+            "volume_rate": "TEXT",
+            "open_date": "TEXT",
+            "delivery_date": "TEXT",
+            "address": "TEXT",
+            "total_houses": "TEXT",
+            "parking_info": "TEXT",
+            "detail_url": "TEXT",
+            "latitude": "TEXT",
+            "longitude": "TEXT",
+        })
+        
     def search(
         self,
         street_limit: Optional[List[str]] = None,
@@ -101,6 +134,7 @@ class BeiKeLouPan(ChromeDriver):
         house_type_limit: Optional[List[str]] = None,
         price_limit: Optional[Tuple[Optional[int], Optional[int]]] = None,
         square_limit: Optional[Tuple[Optional[int], Optional[int]]] = None,
+        resume: bool = True,
     ) -> pd.DataFrame:
         """搜索新房楼盘信息
         
@@ -110,6 +144,7 @@ class BeiKeLouPan(ChromeDriver):
             house_type_limit: 房屋类型限制，如 ['住宅']
             price_limit: 总价限制(万元)，(最低, 最高)，None表示不限制
             square_limit: 面积限制(平方米)，(最低, 最高)，None表示不限制
+            resume: 是否启用断点续存，默认 True
             
         Returns:
             包含所有楼盘信息的DataFrame
@@ -119,7 +154,25 @@ class BeiKeLouPan(ChromeDriver):
         # 确定搜索范围
         streets = street_limit if street_limit else list(self.STREETS_LINPING.keys())
         
-        for street in streets:
+        # 断点续存：检查是否有上次未完成的 checkpoint
+        cp_key = "beike_loupan_search"
+        start_street_idx = 0
+        start_page = 1
+        
+        if resume:
+            checkpoint = self.checkpoint_manager.load(cp_key)
+            if checkpoint:
+                resumed_street = checkpoint.get("street", "")
+                resumed_page = checkpoint.get("page", 1)
+                if resumed_street in streets:
+                    start_street_idx = streets.index(resumed_street)
+                    start_page = resumed_page
+                    self.logger.info(
+                        "检测到断点，从 %s 第 %d 页继续爬取", resumed_street, resumed_page
+                    )
+        
+        for street_idx in range(start_street_idx, len(streets)):
+            street = streets[street_idx]
             street_code = self.STREETS_LINPING[street]
             url = f"{self.base_url}{street_code}/"
             
@@ -127,8 +180,8 @@ class BeiKeLouPan(ChromeDriver):
             self.driver.get(url)
             time.sleep(2)
             
-            # 处理翻页
-            page = 1
+            # 处理翻页（从断点指定的页码开始）
+            page = start_page if street_idx == start_street_idx else 1
             while True:
                 self.logger.info(f"正在处理第 {page} 页")
                 
@@ -143,6 +196,20 @@ class BeiKeLouPan(ChromeDriver):
                 self._click_next_page()
                 page += 1
                 time.sleep(2)
+                
+                # 保存断点（每翻一页保存一次，确保中断后可从当前页恢复）
+                if resume:
+                    self.checkpoint_manager.save(cp_key, {
+                        "street": street,
+                        "page": page,
+                    })
+            
+            # 该街道完成后，重置页码（下个街道从第1页开始）
+            start_page = 1
+        
+        # 所有街道完成，清除断点
+        if resume:
+            self.checkpoint_manager.clear(cp_key)
         
         # 转换为DataFrame
         df = pd.DataFrame(all_results)
@@ -308,17 +375,43 @@ class BeiKeLouPan(ChromeDriver):
         return detail
     
     def save_to_database(self, df: pd.DataFrame) -> None:
-        """保存数据到JSON数据库
+        """保存数据到 JSON 和 SQLite 数据库。
+        
+        同时写入 JSON和 SQLite。SQLite 使用 WAL 模式，
+        意外中断时不会损坏数据。
         
         Args:
-            df: 要保存的DataFrame
+            df: 要保存的 DataFrame。
         """
         data = df.to_dict(orient='records')
         
+        # 写入 JSON（兼容旧版）
         with open(self.db_path, 'w', encoding='utf-8') as f:
             json.dump(data, f, ensure_ascii=False, indent=2)
         
-        self.logger.info(f"数据已保存到 {self.db_path}，共 {len(data)} 条记录")
+        self.logger.info(f"JSON 已保存到 {self.db_path}，共 {len(data)} 条记录")
+        
+        # 写入 SQLite（事务安全）
+        self.save_to_sqlite(data)
+    
+    def save_to_sqlite(self, records: List[Dict[str, Any]]) -> None:
+        """保存数据到 SQLite 数据库。
+        
+        使用事务批量写入，确保意外中断时数据安全。
+        
+        Args:
+            records: 数据字典列表。
+        """
+        if not records:
+            return
+        
+        # 清空旧数据后重新写入（全量覆盖模式）
+        self.db_manager.drop_table("loupan")
+        self._init_db_schema()
+        self.db_manager.append_batch("loupan", records)
+        
+        count = self.db_manager.count("loupan")
+        self.logger.info(f"SQLite 已保存到 {self.db_manager.db_path}，共 {count} 条记录")
     
     def _has_next_page(self, soup: BeautifulSoup) -> bool:
         """检查是否有下一页"""

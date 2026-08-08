@@ -1,12 +1,5 @@
 # Copyright (c) 2026 ElectriCat
-#
-# Use of this software is governed by the Business Source License included
-# in the LICENSE file.
-#
-# Change Date: 2030-08-06
-#
-# On the date above, in accordance with the Business Source License, use
-# of this software will be governed by Apache License, Version 2.0.
+# SPDX-License-Identifier: MIT
 
 """APT 配置管理器。
 
@@ -45,6 +38,8 @@ DEFAULT_CONFIG: dict[str, Any] = {
     "browser": {
         "chrome_binary_env": "CHROME_BINARY_LOCATION",
         "headless": False,
+        "simulate_human_behavior": True,
+        "captcha_timeout": 600,
         "timeout": 10,
     },
     # 搜索配置

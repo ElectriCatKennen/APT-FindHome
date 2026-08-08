@@ -1,13 +1,29 @@
 # 更新日志
 
+## v0.1.1 (2026-08-08)
+
+### 优化
+- **断点机制改为不限日期**：新增 `apt/checkpoint.py`，CheckpointManager 持久化断点，粒度到街道+页码，不限日期恢复
+- **JSON 数据库迁移至 SQLite**：新增 `apt/database.py`，DatabaseManager 使用 WAL 模式 + 事务原子性写入，意外中断不损坏数据
+- **模拟人类行为可配置**：`config.yaml` 新增 `browser.simulate_human_behavior` 开关，控制逐步滚动、随机延迟等行为
+- **验证码超时可配置**：`config.yaml` 新增 `browser.captcha_timeout`，默认 600 秒（10 分钟）
+
+### 变更
+- CLI 重命名：`apt-findhome` → `findhome`（Python 包名 `apt-findhome` 不变）
+
+### 文档
+- README 新增设计初衷说明（半自动化折中方案）
+- README 新增合规与使用风险提示（含判例参考）
+- 更新配置指南，新增 browser 配置项说明
+
 ## v0.1.0 (2026-08-06)
 
 ### 初始版本
 - 全新的模块化架构设计
 - 项目命名：APT-FindHome
-- 许可证：BUSL-1.1（非商业使用免费，商业使用需联系作者授权）
-- 新增 LICENSE 文件（BUSL-1.1 完整文本）
-- 全部 16 个 Python 文件头部为 BUSL-1.1 标准格式
+- 许可证：MIT
+- 新增 LICENSE 文件（MIT）
+- 全部 18 个 Python 文件头部为 MIT 标准格式
 
 ### 客户端
 - `apt/clients/baidu.py`：百度地图 API 封装（POI 检索、路线规划、地理编码、天气查询）

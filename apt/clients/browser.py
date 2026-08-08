@@ -1,12 +1,5 @@
 # Copyright (c) 2026 ElectriCat
-#
-# Use of this software is governed by the Business Source License included
-# in the LICENSE file.
-#
-# Change Date: 2030-08-06
-#
-# On the date above, in accordance with the Business Source License, use
-# of this software will be governed by Apache License, Version 2.0.
+# SPDX-License-Identifier: MIT
 
 """APT Selenium Chrome 浏览器客户端模块。
 
@@ -48,6 +41,7 @@ class ChromeDriver(FilePathConfig):
         binary_location:        Chrome 可执行文件路径。
         proxy:                  代理地址。
         headless:               是否启用无头模式。
+        simulate_human_behavior: 是否启用模拟人类行为。
         scroll_step:            是否启用手动逐步滚动。
         timeout:                默认等待超时时间（秒）。
         extra_wait:             页面加载后是否额外等待。
@@ -67,6 +61,8 @@ class ChromeDriver(FilePathConfig):
         binary_location: Optional[str] = None,
         proxy: Optional[str] = None,
         headless: bool = False,
+        simulate_human_behavior: bool = True,
+        captcha_timeout: int = 600,
         scroll_step: bool = True,
         to_CAPTCHA: bool = False,
         CAPTCHA_urls: Optional[list[str]] = None,
@@ -86,13 +82,15 @@ class ChromeDriver(FilePathConfig):
             binary_location:        Chrome 可执行文件路径，为 None 时从 .env 读取。
             proxy:                  代理地址，如 "http://127.0.0.1:8080"。
             headless:               是否启用无头模式。
-            scroll_step:            是否启用手动逐步滚动。
+            simulate_human_behavior: 是否启用模拟人类行为（逐步滚动、随机延迟等）。
+            captcha_timeout:        验证码手动处理最大等待时间（秒），默认 600（10 分钟）。
+            scroll_step:            是否启用手动逐步滚动（已弃用，请使用 simulate_human_behavior）。
             to_CAPTCHA:             是否启用 CAPTCHA 检测。
             CAPTCHA_urls:           CAPTCHA 检测 URL 白名单列表。
             CAPTCHA_findlist:       CAPTCHA 元素定位条件列表，每项为 (By策略, 定位值)。
             timeout:                默认等待超时时间（秒）。
             extra_wait:             页面加载后是否额外等待。
-            CAPTCHA_max_time:       CAPTCHA 手动处理最大等待时间（秒）。
+            CAPTCHA_max_time:       CAPTCHA 手动处理最大等待时间（秒，已弃用，请使用 captcha_timeout）。
             CAPTCHA_check_interval: CAPTCHA 检测轮询间隔（秒）。
         """
         # 调用父类初始化，统一管理文件路径与 IO
@@ -110,13 +108,14 @@ class ChromeDriver(FilePathConfig):
         self.base_url = base_url
         self.timeout = timeout
         self.extra_wait = extra_wait
-        self.scroll_step = scroll_step
+        self.simulate_human_behavior = simulate_human_behavior
+        self.scroll_step = scroll_step if not simulate_human_behavior else True
         self.headless = headless
         self.proxy = proxy
         self.to_CAPTCHA = to_CAPTCHA
         self.CAPTCHA_urls = CAPTCHA_urls or []
         self.CAPTCHA_findlist = CAPTCHA_findlist or []
-        self.CAPTCHA_max_time = CAPTCHA_max_time
+        self.CAPTCHA_max_time = captcha_timeout
         self.CAPTCHA_check_interval = CAPTCHA_check_interval
 
         # 浏览器二进制路径：优先使用参数，否则从 .env 读取
