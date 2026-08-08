@@ -1,0 +1,34 @@
+# Python
+__pycache__/
+*.pyc
+*.pyo
+*.egg-info/
+dist/
+build/
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# API Keys
+.env
+config/*.json
+!config/*.template.json
+
+# Data
+data/
+excel/
+json/
+html/
+webp/
+
+# Browser
+driver/
+chromedriver*.zip
+*.log
+
+# OS
+Thumbs.db
+.DS_Store
