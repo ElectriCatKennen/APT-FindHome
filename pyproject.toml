@@ -4,7 +4,7 @@ build-backend = "setuptools.backends._legacy:_Backend"
 
 [project]
 name = "apt-findhome"
-version = "0.1.0"
+version = "0.1.2"
 description = "APT-FindHome - 房屋信息与POI地理信息整合分析工具"
 authors = [
     { name = "ElectriCat", email = "153627555+ElectriCatKennen@users.noreply.github.com" },

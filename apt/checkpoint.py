@@ -41,57 +41,84 @@ class CheckpointManager:
     # 公共接口
     # ------------------------------------------------------------------
 
-    def save(self, key: str, data: Dict[str, Any]) -> None:
-        """保存指定 key 的断点信息。
+    def save(self, key: str, data: Dict[str, Any], task_id: str = "") -> None:
+        """保存指定 key 的断点信息，支持多任务隔离。
 
         Args:
             key:  断点标识（如 "beike_loupan"）。
             data: 断点数据（如 {"street": "临平", "page": 3}）。
+            task_id: 任务标识，不同任务使用不同 task_id 可避免 key 冲突。
+                     默认空字符串表示单任务模式（兼容旧调用）。
         """
+        full_key = f"{task_id}:{key}" if task_id else key
         with self._lock:
             checkpoints = self._load_all()
-            checkpoints[key] = {**data, "updated_at": datetime.now().isoformat()}
+            checkpoints[full_key] = {**data, "updated_at": datetime.now().isoformat()}
             self._write_all(checkpoints)
 
-    def load(self, key: str) -> Optional[Dict[str, Any]]:
-        """读取指定 key 的断点信息。
+    def load(self, key: str, task_id: str = "") -> Optional[Dict[str, Any]]:
+        """读取指定 key 的断点信息，支持多任务隔离。
 
         Args:
             key: 断点标识。
+            task_id: 任务标识，与 save 时传入的 task_id 一致。
 
         Returns:
             断点数据字典，不存在时返回 None。
         """
+        full_key = f"{task_id}:{key}" if task_id else key
         checkpoints = self._load_all()
-        return checkpoints.get(key)
+        return checkpoints.get(full_key)
 
-    def clear(self, key: str) -> None:
-        """清除指定 key 的断点。
+    def clear(self, key: str, task_id: str = "") -> None:
+        """清除指定 key 的断点，支持多任务隔离。
 
         Args:
             key: 断点标识。
+            task_id: 任务标识，与 save 时传入的 task_id 一致。
         """
+        full_key = f"{task_id}:{key}" if task_id else key
         with self._lock:
             checkpoints = self._load_all()
-            checkpoints.pop(key, None)
+            checkpoints.pop(full_key, None)
             self._write_all(checkpoints)
 
-    def has(self, key: str) -> bool:
-        """检查指定 key 的断点是否存在。
+    def has(self, key: str, task_id: str = "") -> bool:
+        """检查指定 key 的断点是否存在，支持多任务隔离。
 
         Args:
             key: 断点标识。
+            task_id: 任务标识，与 save 时传入的 task_id 一致。
 
         Returns:
             存在返回 True，否则 False。
         """
+        full_key = f"{task_id}:{key}" if task_id else key
         checkpoints = self._load_all()
-        return key in checkpoints
+        return full_key in checkpoints
 
     def clear_all(self) -> None:
         """清除所有断点。"""
         with self._lock:
             self._write_all({})
+
+    def clear_task(self, task_id: str) -> int:
+        """清除指定任务 ID 的所有断点。
+
+        Args:
+            task_id: 任务标识。
+
+        Returns:
+            被清除的断点数量。
+        """
+        with self._lock:
+            checkpoints = self._load_all()
+            prefix = f"{task_id}:"
+            keys_to_remove = [k for k in checkpoints if k.startswith(prefix)]
+            for k in keys_to_remove:
+                checkpoints.pop(k, None)
+            self._write_all(checkpoints)
+            return len(keys_to_remove)
 
     # ------------------------------------------------------------------
     # 内部方法

@@ -135,6 +135,7 @@ class BeiKeLouPan(ChromeDriver):
         price_limit: Optional[Tuple[Optional[int], Optional[int]]] = None,
         square_limit: Optional[Tuple[Optional[int], Optional[int]]] = None,
         resume: bool = True,
+        task_id: str = "",
     ) -> pd.DataFrame:
         """搜索新房楼盘信息
         
@@ -145,6 +146,9 @@ class BeiKeLouPan(ChromeDriver):
             price_limit: 总价限制(万元)，(最低, 最高)，None表示不限制
             square_limit: 面积限制(平方米)，(最低, 最高)，None表示不限制
             resume: 是否启用断点续存，默认 True
+            task_id: 任务标识，用于多任务场景的断点隔离。
+                     不同参数组合的搜索使用不同 task_id，
+                     可各自独立断点续传，互不干扰。
             
         Returns:
             包含所有楼盘信息的DataFrame
@@ -155,12 +159,13 @@ class BeiKeLouPan(ChromeDriver):
         streets = street_limit if street_limit else list(self.STREETS_LINPING.keys())
         
         # 断点续存：检查是否有上次未完成的 checkpoint
+        # 使用 task_id 做多任务隔离，不同参数组合的搜索互不干扰
         cp_key = "beike_loupan_search"
         start_street_idx = 0
         start_page = 1
         
         if resume:
-            checkpoint = self.checkpoint_manager.load(cp_key)
+            checkpoint = self.checkpoint_manager.load(cp_key, task_id=task_id)
             if checkpoint:
                 resumed_street = checkpoint.get("street", "")
                 resumed_page = checkpoint.get("page", 1)
@@ -168,7 +173,8 @@ class BeiKeLouPan(ChromeDriver):
                     start_street_idx = streets.index(resumed_street)
                     start_page = resumed_page
                     self.logger.info(
-                        "检测到断点，从 %s 第 %d 页继续爬取", resumed_street, resumed_page
+                        "检测到断点 [task=%s]，从 %s 第 %d 页继续爬取",
+                        task_id or "default", resumed_street, resumed_page
                     )
         
         for street_idx in range(start_street_idx, len(streets)):
@@ -202,14 +208,17 @@ class BeiKeLouPan(ChromeDriver):
                     self.checkpoint_manager.save(cp_key, {
                         "street": street,
                         "page": page,
-                    })
+                    }, task_id=task_id)
             
             # 该街道完成后，重置页码（下个街道从第1页开始）
             start_page = 1
         
         # 所有街道完成，清除断点
         if resume:
-            self.checkpoint_manager.clear(cp_key)
+            if task_id:
+                self.checkpoint_manager.clear_task(task_id)
+            else:
+                self.checkpoint_manager.clear(cp_key)
         
         # 转换为DataFrame
         df = pd.DataFrame(all_results)

@@ -9,7 +9,7 @@ from .pipeline.mainflow import APT
 from .clients.baidu import BaiduMapAPI
 from .clients.beike import BeiKeLouPan, BeiKeErShouFang
 
-__version__ = "0.1.0"
+__version__ = "0.1.2"
 
 __all__ = [
     "APT",

@@ -19,7 +19,7 @@ def main() -> int:
     """APT CLI 主入口，解析命令行参数并分发到对应子命令。"""
     parser = argparse.ArgumentParser(
         prog="apt",
-        description="APT - 房屋信息与 POI 地理信息整合分析工具 v0.1.0",
+        description="APT - 房屋信息与 POI 地理信息整合分析工具 v0.1.2",
     )
     subparsers = parser.add_subparsers(dest="command", help="可用子命令")
 
